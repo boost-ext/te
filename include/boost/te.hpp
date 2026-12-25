@@ -23,8 +23,9 @@
 #include <stdexcept>
 #include <memory>
 
-// te::call needs the interface to be at the same address as poly_base. The
-// Microsoft ABI only does that for empty bases when it is asked to.
+// te::call needs the interface to be at the same address as poly_base. This
+// works because the interface is an empty base class, but the Microsoft ABI
+// only places it there when it is asked to.
 #if defined(_MSC_VER)
 #define BOOST_TE_EMPTY_BASES __declspec(empty_bases)
 #else
