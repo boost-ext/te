@@ -415,14 +415,20 @@ struct sbo_storage
   void* (*move)(mem_t&, void*&)       = nullptr;
 };
 
+namespace detail {
+// The interface is part of the type, so that each interface gets its own
+// static_vtable. Custom vtables can still take a std::integral_constant.
+template <class I, std::size_t Size>
+struct vtable_size : std::integral_constant<std::size_t, Size> {};
+}  // namespace detail
+
 class static_vtable {
   using ptr_t = void *;
 
  public:
-  template <class T, std::size_t Size>
-  explicit static_vtable(T &&, ptr_t *&vtable,
-                std::integral_constant<std::size_t, Size>) noexcept {
-    static ptr_t vt[Size]{};
+  template <class T, class TSize>
+  explicit static_vtable(T &&, ptr_t *&vtable, TSize) noexcept {
+    static ptr_t vt[TSize::value]{};
     vtable = vt;
   }
 };
@@ -483,7 +489,7 @@ class BOOST_TE_EMPTY_BASES poly
   constexpr explicit poly(T &&t, std::index_sequence<Ns...>) noexcept(std::is_nothrow_constructible_v<T_,T&&>)
       : detail::poly_base{},
         vtable{std::forward<T>(t), vptr,
-               std::integral_constant<std::size_t, sizeof...(Ns)>{}},
+               detail::vtable_size<I, sizeof...(Ns)>{}},
         storage{std::forward<T>(t)} {
     static_assert(sizeof...(Ns) > 0);
     static_assert(std::is_destructible_v<T_>, "type must be desctructible");
