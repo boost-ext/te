@@ -10,7 +10,8 @@
 #include <vector>
 #include <cstring>
 
-#define interface struct  // <windows.h> does the same
+// <windows.h> defines this macro, and te.hpp must compile with it (#45)
+#define interface struct
 #include "boost/te.hpp"
 #undef interface
 #include "common/test.hpp"
