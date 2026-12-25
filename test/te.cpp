@@ -74,6 +74,31 @@ test should_erase_the_call = [] {
   }
 };
 
+struct HasArea {
+  int area() const {
+    return te::call<int>([](auto const &self) { return self.area(); }, *this);
+  }
+};
+
+struct HasCost {
+  int cost() const {
+    return te::call<int>([](auto const &self) { return self.cost(); }, *this);
+  }
+};
+
+struct Tile {
+  int area() const { return 1; }
+  int cost() const { return 2; }
+};
+
+test should_erase_one_type_with_different_interfaces = [] {
+  te::poly<HasArea> area{Tile{}};
+  te::poly<HasCost> cost{Tile{}};
+
+  expect(1 == area.area());
+  expect(2 == cost.cost());
+};
+
 struct DrawableDeclare : te::poly<DrawableDeclare> {
   using te::poly<DrawableDeclare>::poly;
 
