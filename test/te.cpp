@@ -10,7 +10,9 @@
 #include <vector>
 #include <cstring>
 
+#define interface struct  // <windows.h> does the same
 #include "boost/te.hpp"
+#undef interface
 #include "common/test.hpp"
 
 namespace te = boost::te;
