@@ -15,11 +15,21 @@
     !defined(__cpp_delegating_constructors)
 #error "[Boost].TE requires C++17 support"
 #else
+#if defined(__GNUC__) || defined(__clang__)
 #pragma GCC system_header
+#endif
 #include <type_traits>
 #include <utility>
 #include <stdexcept>
 #include <memory>
+
+// te::call needs the interface to be at the same address as poly_base. The
+// Microsoft ABI only does that for empty bases when it is asked to.
+#if defined(_MSC_VER)
+#define BOOST_TE_EMPTY_BASES __declspec(empty_bases)
+#else
+#define BOOST_TE_EMPTY_BASES
+#endif
 
 namespace boost {
 inline namespace ext {
@@ -429,7 +439,8 @@ template <
   class TStorage = dynamic_storage,
   class TVtable = static_vtable
 >
-class poly : detail::poly_base,
+class BOOST_TE_EMPTY_BASES poly
+           : detail::poly_base,
              public std::conditional_t<detail::is_complete<I>{}, I,
                                        detail::type_list<I> > {
  public:
@@ -548,12 +559,12 @@ template <
 >
 constexpr auto call(
   const TExpr expr,
-  const I &interface,
+  const I &self,
   Ts &&... args)
 {
   static_assert(std::is_empty<TExpr>{});
   return detail::call_impl<I>(
-    reinterpret_cast<const detail::poly_base &>(interface),
+    reinterpret_cast<const detail::poly_base &>(self),
     std::integral_constant<std::size_t, detail::mappings_size<I, class call>() + 1>{},
     detail::type_list<R>{},
     expr,
@@ -585,6 +596,8 @@ concept conceptify = requires {
 }  // namespace te
 }  // namespace ext
 }  // namespace boost
+
+#undef BOOST_TE_EMPTY_BASES
 
 #if !defined(REQUIRES)
 #define REQUIRES(R, name, ...)                                     \
