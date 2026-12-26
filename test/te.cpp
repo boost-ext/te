@@ -5,6 +5,7 @@
 // (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 //
+#include <any>
 #include <sstream>
 #include <type_traits>
 #include <vector>
@@ -100,6 +101,48 @@ test should_erase_one_type_with_different_interfaces = [] {
 
   expect(1 == area.area());
   expect(2 == cost.cost());
+};
+
+struct HasSize {
+  int size() const {
+    return te::call<int>([](auto const &self) { return int(self.size()); },
+                         *this);
+  }
+};
+
+template <class TStorage>
+void not_change_a_type_with_a_list_constructor() {
+  // A std::any can hold the list itself, so list{other} is a list with one
+  // element and not a copy
+  std::vector<std::any> const list{1, 2, 3};
+  te::poly<HasSize, TStorage> poly{list};
+  te::poly<HasSize, TStorage> copy{poly};
+  te::poly<HasSize, TStorage> moved{std::move(poly)};
+  expect(3 == copy.size());
+  expect(3 == moved.size());
+  copy = moved;
+  expect(3 == copy.size());
+}
+
+test should_not_change_a_type_with_a_list_constructor = [] {
+  not_change_a_type_with_a_list_constructor<te::dynamic_storage>();
+  not_change_a_type_with_a_list_constructor<te::local_storage<32>>();
+  not_change_a_type_with_a_list_constructor<te::sbo_storage<32>>();
+  not_change_a_type_with_a_list_constructor<te::sbo_storage<1>>();
+  not_change_a_type_with_a_list_constructor<te::shared_storage>();
+};
+
+struct IsEmpty {
+  bool empty() const {
+    return te::call<bool>([](auto const &self) { return self.empty(); }, *this);
+  }
+};
+
+test should_erase_a_container_of_polys = [] {
+  using Polys = std::vector<te::poly<IsEmpty>>;
+  te::poly<IsEmpty> poly{Polys{}};
+  te::poly<IsEmpty> copy{poly};
+  expect(copy.empty());
 };
 
 struct DrawableDeclare : te::poly<DrawableDeclare> {
