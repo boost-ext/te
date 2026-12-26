@@ -22,6 +22,10 @@ if (MSVC)
   add_compile_options(/permissive-)
 else()
   add_compile_options(-Wall -Wextra -Werror -pedantic -pedantic-errors)
+  if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
+    # struct Drawable : te::poly<Drawable> always triggers this warning
+    add_compile_options(-Wno-sfinae-incomplete)
+  endif()
 endif()
 
 if (ENABLE_COVERAGE)
