@@ -104,6 +104,8 @@ inline T exchange(T& obj, U&& new_value)
 }
 }  // namespace detail
 
+// The storages build the object with parentheses, because T{t} can choose a
+// constructor that takes a list with t as an element
 struct non_owning_storage
 {
   template <
@@ -142,13 +144,13 @@ struct dynamic_storage
     std::enable_if_t<!std::is_same_v<T_,dynamic_storage>, bool> = true
   >
   constexpr explicit dynamic_storage(T &&t) noexcept(std::is_nothrow_constructible_v<T_,T&&>)
-  : ptr{new T_{std::forward<T>(t)}},
+  : ptr{new T_(std::forward<T>(t))},
     del{[](void *self) {
       delete reinterpret_cast<T_ *>(self);
     }},
     copy{[](const void *other) -> void * {
       if constexpr(std::is_copy_constructible_v<T_>)
-        return new T_{*reinterpret_cast<const T_*>(other)};
+        return new T_(*reinterpret_cast<const T_*>(other));
       else
         throw std::runtime_error("dynamic_storage : erased type is not copy constructible");
     }}
@@ -219,19 +221,19 @@ struct local_storage
     std::enable_if_t<!std::is_same_v<T_,local_storage>, bool> = true
   >
   constexpr explicit local_storage(T &&t) noexcept(std::is_nothrow_constructible_v<T_,T&&>)
-  : ptr{new (&data) T_{std::forward<T>(t)}},
+  : ptr{new (&data) T_(std::forward<T>(t))},
     del{[](mem_t& self) {
       reinterpret_cast<T_ *>(&self)->~T_();
     }},
     copy{[](mem_t& self, const void* other) -> void* {
       if constexpr(std::is_copy_constructible_v<T_>)
-        return new (&self) T_{*reinterpret_cast<const T_ *>(other)};
+        return new (&self) T_(*reinterpret_cast<const T_ *>(other));
       else
         throw std::runtime_error("local_storage : erased type is not copy constructible");
     }},
     move{[](mem_t& self, void* other) -> void* {
       if constexpr(std::is_move_constructible_v<T_>)
-        return new (&self) T_{std::move(*reinterpret_cast<T_ *>(other))};
+        return new (&self) T_(std::move(*reinterpret_cast<T_ *>(other)));
       else
         throw std::runtime_error("local_storage : erased type is not move constructible");
     }}
@@ -314,19 +316,19 @@ struct sbo_storage
     std::enable_if_t<type_fits<T_>::value, bool> = true
   >
   constexpr explicit sbo_storage(T &&t) noexcept(std::is_nothrow_constructible_v<T_,T&&>)
-  : ptr{new (&data) T_{std::forward<T>(t)}},
+  : ptr{new (&data) T_(std::forward<T>(t))},
     del{[](mem_t& self_mem, void*) {
       reinterpret_cast<T_ *>(&self_mem)->~T_();
     }},
     copy{[](mem_t& self_mem, const void* other) -> void* {
       if constexpr(std::is_copy_constructible_v<T_>)
-        return new (&self_mem) T_{*reinterpret_cast<const T_ *>(other)};
+        return new (&self_mem) T_(*reinterpret_cast<const T_ *>(other));
       else
         throw std::runtime_error("sbo_storage : erased type is not copy constructible");
     }},
     move{[](mem_t& self_mem, void*& other) -> void* {
       if constexpr(std::is_move_constructible_v<T_>)
-        return new (&self_mem) T_{std::move(*reinterpret_cast<T_ *>(other))};
+        return new (&self_mem) T_(std::move(*reinterpret_cast<T_ *>(other)));
       else
         throw std::runtime_error("sbo_storage : erased type is not move constructible");
     }}
@@ -340,13 +342,13 @@ struct sbo_storage
     std::enable_if_t<!type_fits<T_>::value, bool> = true
   >
   constexpr explicit sbo_storage(T &&t) noexcept(std::is_nothrow_constructible_v<T_,T&&>)
-  : ptr{new T_{std::forward<T>(t)}},
+  : ptr{new T_(std::forward<T>(t))},
     del{[](mem_t&, void* self_ptr) {
       delete reinterpret_cast<T_ *>(self_ptr);
     }},
     copy{[](mem_t&, const void* other) -> void* {
       if constexpr(std::is_copy_constructible_v<T_>)
-        return new T_{*reinterpret_cast<const T_*>(other)};
+        return new T_(*reinterpret_cast<const T_*>(other));
       else
         throw std::runtime_error("dynamic_storage : erased type is not copy constructible");
     }},
