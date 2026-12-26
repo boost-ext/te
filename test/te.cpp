@@ -18,7 +18,9 @@
 
 namespace te = boost::te;
 
-test should_set_get_mappings = [] {
+// Functions and not lambdas, because MSVC does not find a mapping again that
+// was set in the same lambda at namespace scope
+void set_get_mappings() {
   struct B {};
   te::detail::mappings<class A, 0>::set<B>();
   static_assert(
@@ -28,9 +30,11 @@ test should_set_get_mappings = [] {
   te::detail::mappings<class A, 1>::set<C>();
   static_assert(
       std::is_same<C, decltype(get(te::detail::mappings<class A, 1>{}))>{});
-};
+}
 
-test should_return_mappings_size = [] {
+test should_set_get_mappings = set_get_mappings;
+
+void return_mappings_size() {
   static_assert(
       0 ==
       te::detail::mappings_size<class Size, std::integral_constant<int, 0>>());
@@ -40,7 +44,9 @@ test should_return_mappings_size = [] {
   static_assert(
       3 ==
       te::detail::mappings_size<class Size, std::integral_constant<int, 1>>());
-};
+}
+
+test should_return_mappings_size = return_mappings_size;
 
 struct Drawable {
   void draw(std::ostream &out) const {
@@ -498,9 +504,14 @@ test should_support_overrides = [] {
   }
 };
 
+// GCC compiles the functions of an explicit instantiation only at the end of
+// the file. This is too late: te::poly counts the functions of its interface
+// where it is made, and finds none (#36). DrawableI shows what works with GCC.
+#if !defined(__GNUC__) || defined(__clang__)
 template <class T>
 struct DrawableT {
-  void draw(T &out) const {
+  // auto, because MSVC in C++23 is also too late with a written return type
+  auto draw(T &out) const {
     te::call([](auto const &self, T &out) { self.draw(out); }, *this, out);
   }
 };
@@ -523,6 +534,7 @@ test should_support_templated_interfaces = [] {
     expect("Circle" == str.str());
   }
 };
+#endif
 
 template <class T>
 struct DrawableI {
@@ -555,14 +567,14 @@ struct Function;
 
 template <class R, class... Ts>
 struct Function<R(Ts...)> {
-  constexpr inline R operator()(Ts... args) {
+  constexpr inline auto operator()(Ts... args) {
     return te::call<R>([](auto &self, Ts... args) { return self(args...); },
                        *this, args...);
   }
-};
 
-template struct Function<int(int)>;
-template struct Function<int(int, int)>;
+  template <class T>
+  auto requires__() -> decltype(&T::operator());
+};
 
 test should_support_function_lambda_expr = [] {
   {
