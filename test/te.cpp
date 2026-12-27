@@ -238,6 +238,25 @@ test should_erase_a_container_of_polys = [] {
   expect(copy.empty());
 };
 
+struct alignas(8) Aligned8 {
+  int size() const {
+    return te::call<int>([](auto const &self) { return int(self.size()); },
+                         *this);
+  }
+};
+
+struct alignas(64) Aligned64 {
+  int size() const {
+    return te::call<int>([](auto const &self) { return int(self.size()); },
+                         *this);
+  }
+};
+
+test should_support_an_aligned_interface = [] {
+  expect(3 == te::poly<Aligned8>{std::vector<int>{1, 2, 3}}.size());
+  expect(3 == te::poly<Aligned64>{std::vector<int>{1, 2, 3}}.size());
+};
+
 struct DrawableDeclare : te::poly<DrawableDeclare> {
   using te::poly<DrawableDeclare>::poly;
 

@@ -465,6 +465,22 @@ struct poly_base {
 // Shows te::call for which interface a te::poly was made
 template <class I>
 struct poly_base_of : poly_base {};
+
+// Has the same base classes as te::poly and no members, so it is larger than
+// needed if the interface is not at the address of poly_base. The size of I
+// shows a base class that I has twice. An interface that derives from its own
+// te::poly is not complete here, and it is not a base class of te::poly.
+template <class I, bool = is_complete<I>{}>
+struct is_interface : std::true_type {};
+
+template <class I>
+struct is_interface<I, true> {
+  struct BOOST_TE_EMPTY_BASES probe : poly_base, I {};
+  static constexpr bool value =
+      std::is_empty_v<I> && sizeof(I) == alignof(I) &&
+      sizeof(probe) == (sizeof(poly_base) > alignof(I) ? sizeof(poly_base)
+                                                       : alignof(I));
+};
 }  // namespace detail
 
 template <
@@ -519,6 +535,8 @@ class BOOST_TE_EMPTY_BASES poly
                detail::vtable_size<I, sizeof...(Ns)>{}},
         storage{std::forward<T>(t)} {
     static_assert(sizeof...(Ns) > 0);
+    static_assert(detail::is_interface<I>::value,
+                  "te::poly<I>: the interface must be an empty class: no data and no virtual functions. With the Microsoft ABI, an interface with two or more base classes also needs __declspec(empty_bases)");
     static_assert(std::is_destructible_v<T_>, "type must be desctructible");
     static_assert(std::is_copy_constructible_v<T_> ||
                   std::is_move_constructible_v<T_>,
@@ -628,6 +646,8 @@ constexpr decltype(auto) call(
   static_assert(!std::is_base_of_v<detail::poly_base, I> ||
                     std::is_base_of_v<detail::poly_base_of<I>, I>,
                 "te::call: 'self' must be *this of the interface, not a te::poly and not a class derived from another te::poly");
+  static_assert(std::is_base_of_v<detail::poly_base, I> || std::is_empty_v<I>,
+                "te::call: 'self' must be *this of the interface, not the erased object, and the interface must be an empty class: no data and no virtual functions");
   return detail::call_impl<I>(
     reinterpret_cast<const detail::poly_base &>(self),
     std::integral_constant<std::size_t, detail::mappings_size<I, class call>() + 1>{},
