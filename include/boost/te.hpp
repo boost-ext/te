@@ -65,6 +65,18 @@ constexpr auto mappings_size() {
   return mappings_size_impl<1, Ts...>(bool{});
 }
 
+// Marks that the functions of I were counted to get the size of the table. A
+// te::call that is compiled later is not in the table. The mark only exists in
+// the file that makes the table, so a late te::call in another file is not found.
+template <class>
+struct counted {};
+
+template <class I>
+constexpr std::size_t table_size() {
+  void(typename mappings<counted<I>, 1>::template set<type_list<> >{});
+  return mappings_size<I>();
+}
+
 template <class T, class = decltype(sizeof(T))>
 std::true_type is_complete_impl(bool);
 template <class>
@@ -489,7 +501,7 @@ class BOOST_TE_EMPTY_BASES poly
   >
   constexpr explicit poly(T &&t, const TRequires) noexcept(std::is_nothrow_constructible_v<T_,T&&>)
       : poly{std::forward<T>(t),
-             std::make_index_sequence<detail::mappings_size<I>()>{}} {}
+             std::make_index_sequence<detail::table_size<I>()>{}} {}
 
   template <
     class T,
@@ -565,6 +577,10 @@ constexpr decltype(auto) call_impl(
   Ts &&... args
 )
 {
+  // N makes the question new for each te::call. Without it the compiler repeats
+  // the answer from before the functions were counted.
+  static_assert(mappings_size<counted<I>, std::integral_constant<std::size_t, N> >() == 0,
+                "te: this te::call is compiled after the function table of its interface got its size, so its function is missing in the table");
   void(typename mappings<I, N>::template set<type_list<type_list<R>, TExpr, Ts...> >{});
   return reinterpret_cast<R (*)(void *, Ts...)>(self.vptr[N - 1])(
       self.ptr(), std::forward<Ts>(args)...);
