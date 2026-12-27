@@ -461,6 +461,10 @@ struct poly_base {
   virtual ~poly_base() = default;
   virtual void* ptr() const noexcept = 0;
 };
+
+// Shows te::call for which interface a te::poly was made
+template <class I>
+struct poly_base_of : poly_base {};
 }  // namespace detail
 
 template <
@@ -469,7 +473,7 @@ template <
   class TVtable = static_vtable
 >
 class BOOST_TE_EMPTY_BASES poly
-           : detail::poly_base,
+           : detail::poly_base_of<I>,
              public std::conditional_t<detail::is_complete<I>{}, I,
                                        detail::type_list<I> > {
  public:
@@ -509,8 +513,9 @@ class BOOST_TE_EMPTY_BASES poly
     std::size_t... Ns
   >
   constexpr explicit poly(T &&t, std::index_sequence<Ns...>) noexcept(std::is_nothrow_constructible_v<T_,T&&>)
-      : detail::poly_base{},
-        vtable{std::forward<T>(t), vptr,
+      : detail::poly_base_of<I>{},
+        vtable{std::forward<T>(t),
+               static_cast<detail::poly_base_of<I> &>(*this).vptr,
                detail::vtable_size<I, sizeof...(Ns)>{}},
         storage{std::forward<T>(t)} {
     static_assert(sizeof...(Ns) > 0);
@@ -539,14 +544,16 @@ class BOOST_TE_EMPTY_BASES poly
     static_assert(!std::is_reference_v<R> ||
                       detail::binds_directly<result_t, R>,
                   "te::call<R>: R is a reference, but the erased function returns a temporary");
-    vptr[N - 1] = reinterpret_cast<void *>(+[](void *self, TArgs... args) -> R {
+    auto const function = +[](void *self, TArgs... args) -> R {
       if constexpr (std::is_void_v<R>) {
         static_cast<void>(
             detail::expr_wrapper<TExpr>{}(*static_cast<T *>(self), args...));
       } else {
         return detail::expr_wrapper<TExpr>{}(*static_cast<T *>(self), args...);
       }
-    });
+    };
+    static_cast<detail::poly_base_of<I> &>(*this).vptr[N - 1] =
+        reinterpret_cast<void *>(function);
   }
 
   void* ptr() const noexcept
@@ -615,6 +622,12 @@ constexpr decltype(auto) call(
   Ts &&... args)
 {
   static_assert(std::is_empty<TExpr>{});
+  // The functions of every class are numbered on their own. The numbers of
+  // te::poly<I>, or of a class that derives from another te::poly, do not fit
+  // the table.
+  static_assert(!std::is_base_of_v<detail::poly_base, I> ||
+                    std::is_base_of_v<detail::poly_base_of<I>, I>,
+                "te::call: 'self' must be *this of the interface, not a te::poly and not a class derived from another te::poly");
   return detail::call_impl<I>(
     reinterpret_cast<const detail::poly_base &>(self),
     std::integral_constant<std::size_t, detail::mappings_size<I, class call>() + 1>{},
