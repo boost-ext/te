@@ -24,3 +24,5 @@ if (NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   # MSVC compiles the constructor of te::poly last and is right in C++17
   test_does_not_compile(late_function_template "this te::call is compiled after the function table")
 endif()
+test_does_not_compile(self_is_poly "'self' must be .this of the interface")
+test_does_not_compile(self_is_other_poly "'self' must be .this of the interface")

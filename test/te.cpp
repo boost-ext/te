@@ -285,8 +285,8 @@ test should_erase_the_call_using_macro = [] {
 };
 
 struct DrawableDeclareCustomStorage
-    : te::poly<DrawableDeclare, te::local_storage<16>> {
-  using te::poly<DrawableDeclare, te::local_storage<16>>::poly;
+    : te::poly<DrawableDeclareCustomStorage, te::local_storage<16>> {
+  using te::poly<DrawableDeclareCustomStorage, te::local_storage<16>>::poly;
 
   void draw(std::ostream &out) const {
     te::call([](auto const &self, auto &out) { self.draw(out); }, *this, out);
