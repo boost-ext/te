@@ -19,3 +19,8 @@ endfunction()
 
 test_does_not_compile(result_not_convertible "does not return a type that converts to R")
 test_does_not_compile(reference_to_temporary "R is a reference, but the erased function returns a temporary")
+test_does_not_compile(nested_call "this te::call is compiled after the function table")
+if (NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+  # MSVC compiles the constructor of te::poly last and is right in C++17
+  test_does_not_compile(late_function_template "this te::call is compiled after the function table")
+endif()
