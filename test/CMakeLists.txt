@@ -7,3 +7,15 @@
 include_directories(${CMAKE_CURRENT_LIST_DIR})
 
 test(te)
+
+# The build of fail/${name}.cpp must stop with this message
+function(test_does_not_compile name message)
+  add_executable(fail_${name} EXCLUDE_FROM_ALL fail/${name}.cpp)
+  add_test(NAME fail_${name}
+    COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target fail_${name} --config $<CONFIG>)
+  set_tests_properties(fail_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "${message}" RESOURCE_LOCK build)
+endfunction()
+
+test_does_not_compile(result_not_convertible "does not return a type that converts to R")
+test_does_not_compile(reference_to_temporary "R is a reference, but the erased function returns a temporary")
