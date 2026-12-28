@@ -89,6 +89,14 @@ class expr_wrapper final {
   }
 };
 
+// True if a reference To can refer to a result of type From itself. A pointer
+// converts only if no new object is needed, so it shows a hidden temporary.
+template <class From, class To>
+constexpr bool binds_directly =
+    std::is_reference_v<From> &&
+    std::is_convertible_v<std::remove_reference_t<From> *,
+                          std::remove_reference_t<To> *>;
+
 /*! Same as std::exchange() but is guaranteed constexpr !*/
 template<class T, class U>
 constexpr
@@ -503,10 +511,29 @@ class BOOST_TE_EMPTY_BASES poly
      ...);
   }
 
-  template <std::size_t N, class T, class TExpr, class... TArgs>
-  constexpr void init(detail::type_list<TExpr, TArgs...>) noexcept {
-    vptr[N - 1] = reinterpret_cast<void *>(+[](void *self, TArgs... args) {
-      return detail::expr_wrapper<TExpr>{}(*static_cast<T *>(self), args...);
+  // The function in the table must return exactly R, because call_impl calls it
+  // through a pointer to a function that returns R
+  template <std::size_t N, class T, class R, class TExpr, class... TArgs>
+  constexpr void init(
+      detail::type_list<detail::type_list<R>, TExpr, TArgs...>) noexcept {
+    using result_t = decltype(detail::expr_wrapper<TExpr>{}(
+        std::declval<T &>(), std::declval<TArgs &>()...));
+    // is_convertible is false for a type that can be neither copied nor moved
+    static_assert(std::is_void_v<R> ||
+                      std::is_same_v<std::remove_cv_t<result_t>,
+                                     std::remove_cv_t<R>> ||
+                      std::is_convertible_v<result_t, R>,
+                  "te::call<R>: the erased function does not return a type that converts to R");
+    static_assert(!std::is_reference_v<R> ||
+                      detail::binds_directly<result_t, R>,
+                  "te::call<R>: R is a reference, but the erased function returns a temporary");
+    vptr[N - 1] = reinterpret_cast<void *>(+[](void *self, TArgs... args) -> R {
+      if constexpr (std::is_void_v<R>) {
+        static_cast<void>(
+            detail::expr_wrapper<TExpr>{}(*static_cast<T *>(self), args...));
+      } else {
+        return detail::expr_wrapper<TExpr>{}(*static_cast<T *>(self), args...);
+      }
     });
   }
 
@@ -530,7 +557,7 @@ template <
   class TExpr,
   class... Ts
 >
-constexpr auto call_impl(
+constexpr decltype(auto) call_impl(
   const poly_base &self,
   std::integral_constant<std::size_t, N>,
   type_list<R>,
@@ -538,7 +565,7 @@ constexpr auto call_impl(
   Ts &&... args
 )
 {
-  void(typename mappings<I, N>::template set<type_list<TExpr, Ts...> >{});
+  void(typename mappings<I, N>::template set<type_list<type_list<R>, TExpr, Ts...> >{});
   return reinterpret_cast<R (*)(void *, Ts...)>(self.vptr[N - 1])(
       self.ptr(), std::forward<Ts>(args)...);
 }
@@ -550,8 +577,8 @@ constexpr auto extends_impl(std::index_sequence<Ns...>) noexcept {
    ...);
 }
 
-template <class T, class TExpr, class... Ts>
-constexpr auto requires_impl(type_list<TExpr, Ts...>)
+template <class T, class R, class TExpr, class... Ts>
+constexpr auto requires_impl(type_list<type_list<R>, TExpr, Ts...>)
     -> decltype(&TExpr::template operator()<T, Ts...>);
 
 template <class I, class T, std::size_t... Ns>
@@ -566,7 +593,7 @@ template <
   class I,
   class... Ts
 >
-constexpr auto call(
+constexpr decltype(auto) call(
   const TExpr expr,
   const I &self,
   Ts &&... args)

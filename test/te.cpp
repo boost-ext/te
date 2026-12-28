@@ -7,6 +7,7 @@
 //
 #include <any>
 #include <sstream>
+#include <string>
 #include <type_traits>
 #include <vector>
 #include <cstring>
@@ -107,6 +108,92 @@ test should_erase_one_type_with_different_interfaces = [] {
 
   expect(1 == area.area());
   expect(2 == cost.cost());
+};
+
+struct HasValue {
+  double value() const {
+    return te::call<double>([](auto const &self) { return self.value(); },
+                            *this);
+  }
+};
+
+template <class T>
+struct Value {
+  T v;
+  T value() const { return v; }
+};
+
+test should_convert_the_result_to_the_return_type = [] {
+  expect(2.5 == te::poly<HasValue>{Value<double>{2.5}}.value());
+  expect(2.5 == te::poly<HasValue>{Value<float>{2.5f}}.value());
+  expect(3 == te::poly<HasValue>{Value<int>{3}}.value());
+  expect(1 == te::poly<HasValue>{Value<bool>{true}}.value());
+};
+
+struct Runnable {
+  void run() const {
+    te::call([](auto const &self) { return self.run(); }, *this);
+  }
+};
+
+struct RunWithResult {
+  int &runs;
+  std::string run() const {
+    ++runs;
+    return "a result that is long enough to need memory from the heap";
+  }
+};
+
+test should_ignore_the_result_of_a_void_call = [] {
+  int runs = 0;
+  te::poly<Runnable>{RunWithResult{runs}}.run();
+  expect(1 == runs);
+};
+
+struct HasName {
+  std::string const &name() const {
+    return te::call<std::string const &>(
+        [](auto const &self) -> decltype(auto) { return self.name(); }, *this);
+  }
+  std::string &name() {
+    return te::call<std::string &>(
+        [](auto &self) -> decltype(auto) { return self.name(); }, *this);
+  }
+};
+
+struct Name {
+  std::string &text;
+  std::string const &name() const { return text; }
+  std::string &name() { return text; }
+};
+
+test should_return_a_reference = [] {
+  std::string text = "name";
+  te::poly<HasName> named{Name{text}};
+  te::poly<HasName> const const_named{Name{text}};
+  expect(&text == &named.name());
+  expect(&text == &const_named.name());
+};
+
+struct Immovable {
+  explicit Immovable(int v) : v{v} {}
+  Immovable(Immovable const &) = delete;
+  int v;
+};
+
+struct Factory {
+  Immovable make() const {
+    return te::call<Immovable>([](auto const &self) { return self.make(); },
+                               *this);
+  }
+};
+
+struct ImmovableFactory {
+  Immovable make() const { return Immovable{42}; }
+};
+
+test should_return_a_type_that_cannot_be_moved = [] {
+  expect(42 == te::poly<Factory>{ImmovableFactory{}}.make().v);
 };
 
 struct HasSize {
